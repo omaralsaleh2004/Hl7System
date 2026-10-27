@@ -1,0 +1,6 @@
+@System2Hl7_HostAddress = http://localhost:5062
+
+GET {{System2Hl7_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
