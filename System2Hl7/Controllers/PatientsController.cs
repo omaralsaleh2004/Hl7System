@@ -69,7 +69,7 @@ namespace System2Hl7.Controllers
                 messageId =
                     adt.MSH.MessageControlID.Value ?? "UNKNOWN";
 
-                var patientId = adt.PID.PatientID.IDNumber.Value;
+                var patientId = adt.PID.GetPatientIdentifierList(0).IDNumber.Value;
 
                 var familyName =
                     adt.PID.GetPatientName(0)
@@ -84,6 +84,12 @@ namespace System2Hl7.Controllers
 
                 var gender =
                     adt.PID.AdministrativeSex.Value;
+
+                var address = adt.PID.GetPatientAddress(0).StreetAddress.StreetOrMailingAddress.Value;
+
+                var phoneNumber = adt.PID
+                 .GetPhoneNumberHome(0)
+                 .TelephoneNumber.Value;
 
                 Console.WriteLine($"Message ID: {messageId}");
                 Console.WriteLine($"Patient ID: {patientId}");
@@ -142,7 +148,9 @@ namespace System2Hl7.Controllers
                     FirstName = givenName ?? string.Empty,
                     LastName = familyName ?? string.Empty,
                     DateOfBirth = dob,
-                    Gender = gender
+                    Gender = gender,
+                    Address = address,
+                    PhoneNumber = phoneNumber
                 };
 
                 Console.WriteLine(
