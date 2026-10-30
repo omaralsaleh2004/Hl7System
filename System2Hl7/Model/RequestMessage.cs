@@ -1,4 +1,6 @@
-﻿namespace System2Hl7.Model
+﻿using System2Hl7.Dto;
+
+namespace System2Hl7.Model
 {
     public class RequestMessage
     {
@@ -18,7 +20,7 @@
             = string.Empty;
         // The actual JSON or HL7 request
 
-        public string Status { get; set; } = "Pending";
+        public MessageStatus Status { get; set; } = MessageStatus.Pending;
         // Pending, Success, Failed
 
         public DateTime CreatedAt { get; set; }
