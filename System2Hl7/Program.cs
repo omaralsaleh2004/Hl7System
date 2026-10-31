@@ -1,5 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using System2Hl7.Communication;
 using System2Hl7.Data;
+using System2Hl7.MessageProcessing;
+using System2Hl7.MessageProcessing.Handlers;
+using System2Hl7.MessageProcessing.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +18,11 @@ builder.Services.AddDbContext<DataContext>(options =>
         builder.Configuration.GetConnectionString("DefaultConnection")
     ));
 
+builder.Services.AddScoped<IHl7MessageHandler, AdtA01Handler>();
+
+// Router and ACK factory
+builder.Services.AddScoped<Hl7MessageRouter>();
+builder.Services.AddScoped<Hl7AckFactory>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
