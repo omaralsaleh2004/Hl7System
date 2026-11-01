@@ -12,12 +12,21 @@ public class Hl7Controller : ControllerBase
     private readonly Hl7MessageRouter _router;
     private readonly Hl7AckFactory _ackFactory;
 
+    private readonly IConfiguration _configuration;
+
+    private readonly HttpClient _httpClient;
+
+
     public Hl7Controller(
         Hl7MessageRouter router,
-        Hl7AckFactory ackFactory)
+        Hl7AckFactory ackFactory,
+        IConfiguration configuration,
+        HttpClient httpClient)
     {
         _router = router;
         _ackFactory = ackFactory;
+        _configuration = configuration;
+        _httpClient = httpClient;
     }
 
     [HttpPost("messages")]
@@ -89,5 +98,37 @@ public class Hl7Controller : ControllerBase
 
             return Content(ack, "text/plain");
         }
+    }
+
+    [HttpPost("send-to-middleware")]
+    [Consumes("text/plain")]
+    [Produces("text/plain")]
+    public async Task<IActionResult> SendToMiddleware(
+    CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body);
+
+        var hl7Message = await reader.ReadToEndAsync(cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(hl7Message))
+            return BadRequest("HL7 message is empty.");
+
+        var middlewareUrl =
+            _configuration["IntegrationEndpoints:Middleware"];
+
+        var content = new StringContent(
+            hl7Message,
+            System.Text.Encoding.UTF8,
+            "text/plain");
+
+        var response = await _httpClient.PostAsync(
+            $"{middlewareUrl}/api/Integration/hl7",
+            content,
+            cancellationToken);
+
+        var ack = await response.Content.ReadAsStringAsync(
+            cancellationToken);
+
+        return Content(ack, "text/plain");
     }
 }

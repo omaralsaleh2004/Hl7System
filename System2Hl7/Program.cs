@@ -24,6 +24,8 @@ builder.Services.AddScoped<IHl7MessageHandler, AdtA01Handler>();
 builder.Services.AddScoped<Hl7MessageRouter>();
 builder.Services.AddScoped<Hl7AckFactory>();
 
+builder.Services.AddHttpClient();
+
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
