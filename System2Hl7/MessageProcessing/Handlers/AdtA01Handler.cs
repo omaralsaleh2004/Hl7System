@@ -3,8 +3,9 @@ using NHapi.Base.Model;
 using NHapi.Model.V251.Message;
 using System.Globalization;
 using System2Hl7.Data;
-using System2Hl7.Model;
+using System2Hl7.Dto;
 using System2Hl7.MessageProcessing.Interfaces;
+using System2Hl7.Model;
 
 namespace System2Hl7.MessageProcessing.Handlers;
 
@@ -23,21 +24,36 @@ public class AdtA01Handler : IHl7MessageHandler
         IMessage message,
         CancellationToken cancellationToken)
     {
+        // 1. Check message type.
         if (message is not ADT_A01 adt)
         {
-            throw new ArgumentException("Expected ADT_A01 message.");
+            throw new ArgumentException(
+                "Expected ADT_A01 message.");
         }
 
+        // ==========================================
+        // 2. Extract patient information (PID)
+        // ==========================================
+
         var patientId =
-            adt.PID.GetPatientIdentifierList(0).IDNumber.Value;
+            adt.PID.GetPatientIdentifierList(0)
+                .IDNumber.Value;
+
+        if (string.IsNullOrWhiteSpace(patientId))
+        {
+            throw new InvalidOperationException(
+                "Patient ID is required.");
+        }
 
         var givenName =
-            adt.PID.GetPatientName(0).GivenName.Value;
+            adt.PID.GetPatientName(0)
+                .GivenName.Value;
 
         var familyName =
-            adt.PID.GetPatientName(0).FamilyName.Surname.Value;
+            adt.PID.GetPatientName(0)
+                .FamilyName.Surname.Value;
 
-        var dateOfBirth =
+        var dateOfBirthValue =
             adt.PID.DateTimeOfBirth.Time.Value;
 
         var gender =
@@ -51,35 +67,116 @@ public class AdtA01Handler : IHl7MessageHandler
             adt.PID.GetPhoneNumberHome(0)
                 .TelephoneNumber.Value;
 
-        if (string.IsNullOrWhiteSpace(patientId))
+        // Validate required patient information.
+        if (string.IsNullOrWhiteSpace(givenName) ||
+            string.IsNullOrWhiteSpace(familyName))
         {
-            throw new InvalidOperationException("Patient ID is required.");
+            throw new InvalidOperationException(
+                "Patient first name and last name are required.");
         }
 
-        var exists = await _context.Patients.AnyAsync(
-            p => p.SourcePatientId == patientId,
-            cancellationToken);
+        // DOB is optional in our database.
+        DateOnly? dob = null;
 
-        if (exists)
+        if (!string.IsNullOrWhiteSpace(dateOfBirthValue))
         {
-            throw new InvalidOperationException("Patient already exists.");
+            var datePart = dateOfBirthValue.Length >= 8
+                ? dateOfBirthValue[..8]
+                : dateOfBirthValue;
+
+            if (!DateOnly.TryParseExact(
+                datePart,
+                "yyyyMMdd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var parsedDob))
+            {
+                throw new InvalidOperationException(
+                    "Invalid date of birth.");
+            }
+
+            dob = parsedDob;
         }
 
-        if (!DateOnly.TryParseExact(
-            dateOfBirth,
-            new[] { "yyyyMMdd", "yyyy-MM-dd" },
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out var dob))
+        // ==========================================
+        // 3. Check whether patient already exists
+        // ==========================================
+
+        var existingPatient =
+            await _context.Patients.AnyAsync(
+                p => p.SourcePatientId == patientId,
+                cancellationToken);
+
+        if (existingPatient)
         {
-            throw new InvalidOperationException("Invalid date of birth.");
+            throw new InvalidOperationException(
+                "Patient already exists.");
         }
+
+        // ==========================================
+        // 4. Extract visit information (PV1)
+        // ==========================================
+
+        var patientClassCode =
+            adt.PV1.PatientClass.Value;
+
+        var patientClass = patientClassCode switch
+        {
+            "I" => PatientClass.InPatient,
+            "O" => PatientClass.OutPatient,
+            "E" => PatientClass.Emergency,
+            "P" => PatientClass.Preadmit,
+
+            _ => throw new InvalidOperationException(
+                $"Unsupported patient class: {patientClassCode}")
+        };
+
+        var location = adt.PV1.AssignedPatientLocation;
+
+        var assignedLocation = string.Join("^",
+            new[]
+            {
+                location.PointOfCare.Value,
+                location.Room.Value,
+                location.Bed.Value,
+                location.Facility.NamespaceID.Value
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+        var visitNumber =
+            adt.PV1.VisitNumber.IDNumber.Value;
+
+        // ==========================================
+        // 5. Find doctor using PV1-7
+        // ==========================================
+
+        var doctorExternalId =
+            adt.PV1.GetAttendingDoctor(0)
+                .IDNumber.Value;
+
+        Doctor? doctor = null;
+
+        if (!string.IsNullOrWhiteSpace(doctorExternalId))
+        {
+            doctor = await _context.Doctors.FirstOrDefaultAsync(
+                d => d.ExternalDoctorId == doctorExternalId,
+                cancellationToken);
+
+            if (doctor is null)
+            {
+                throw new InvalidOperationException(
+                    $"Doctor {doctorExternalId} was not found.");
+            }
+        }
+
+        // ==========================================
+        // 6. Create patient
+        // ==========================================
 
         var patient = new Patient
         {
             SourcePatientId = patientId,
-            FirstName = givenName ?? string.Empty,
-            LastName = familyName ?? string.Empty,
+            FirstName = givenName,
+            LastName = familyName,
             DateOfBirth = dob,
             Gender = gender,
             Address = address,
@@ -87,6 +184,27 @@ public class AdtA01Handler : IHl7MessageHandler
         };
 
         _context.Patients.Add(patient);
+
+        // ==========================================
+        // 7. Create patient visit
+        // ==========================================
+
+        var visit = new PatientVisit
+        {
+            Patient = patient,
+            Doctor = doctor,
+            PatientClass = patientClass,
+            AssignedLocation = assignedLocation,
+            VisitNumber = visitNumber,
+            VisitDate = DateTime.UtcNow,
+            Status = VisitStatus.Admitted
+        };
+
+        _context.PatientVisits.Add(visit);
+
+        // ==========================================
+        // 8. Save everything
+        // ==========================================
 
         await _context.SaveChangesAsync(cancellationToken);
     }

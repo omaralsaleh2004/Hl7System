@@ -52,6 +52,7 @@ public class Hl7Controller : ControllerBase
             var parser = new PipeParser();
             var parsedMessage = parser.Parse(hl7Message);
 
+            Console.WriteLine("Parsed Message : " + parser.Encode(parsedMessage));
             var msh = (NHapi.Model.V251.Segment.MSH)
                 parsedMessage.GetStructure("MSH");
 
@@ -94,7 +95,7 @@ public class Hl7Controller : ControllerBase
                 messageId,
                 messageType,
                 "AE",
-                "Message processing failed.");
+                "Message processing failed. " + ex.Message);
 
             return Content(ack, "text/plain");
         }
