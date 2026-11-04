@@ -20,6 +20,8 @@ builder.Services.AddDbContext<DataContext>(options =>
 
 builder.Services.AddScoped<IHl7MessageHandler, AdtA01Handler>();
 
+builder.Services.AddScoped<IHl7MessageHandler, AdtA04Handler>();
+
 // Router and ACK factory
 builder.Services.AddScoped<Hl7MessageRouter>();
 builder.Services.AddScoped<Hl7AckFactory>();
