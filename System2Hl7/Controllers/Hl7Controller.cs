@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using NHapi.Base.Parser;
 using System2Hl7.Communication;
 using System2Hl7.MessageProcessing;
@@ -107,29 +108,36 @@ public class Hl7Controller : ControllerBase
     public async Task<IActionResult> SendToMiddleware(
     CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(Request.Body);
+        try
+        {
+            using var reader = new StreamReader(Request.Body);
 
-        var hl7Message = await reader.ReadToEndAsync(cancellationToken);
+            var hl7Message = await reader.ReadToEndAsync(cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(hl7Message))
-            return BadRequest("HL7 message is empty.");
+            if (string.IsNullOrWhiteSpace(hl7Message))
+                return BadRequest("HL7 message is empty.");
 
-        var middlewareUrl =
-            _configuration["IntegrationEndpoints:Middleware"];
+            var middlewareUrl =
+                _configuration["IntegrationEndpoints:Middleware"];
 
-        var content = new StringContent(
-            hl7Message,
-            System.Text.Encoding.UTF8,
-            "text/plain");
+            var content = new StringContent(
+                hl7Message,
+                System.Text.Encoding.UTF8,
+                "text/plain");
 
-        var response = await _httpClient.PostAsync(
-            $"{middlewareUrl}/api/Integration/hl7",
-            content,
-            cancellationToken);
+            var response = await _httpClient.PostAsync(
+                $"{middlewareUrl}/api/Integration/hl7",
+                content,
+                cancellationToken);
 
-        var ack = await response.Content.ReadAsStringAsync(
-            cancellationToken);
+            var ack = await response.Content.ReadAsStringAsync(
+                cancellationToken);
 
-        return Content(ack, "text/plain");
+            return Content(ack, "text/plain");
+        }
+        catch(Exception ex)
+        {
+            return Content(ex.Message);
+        }
     }
 }
