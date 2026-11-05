@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using NHapi.Base.Model;
 using NHapi.Model.V251.Message;
 using System.Globalization;
@@ -39,6 +40,8 @@ public class AdtA01Handler : IHl7MessageHandler
             adt.PID.GetPatientIdentifierList(0)
                 .IDNumber.Value;
 
+        Console.WriteLine("Extracted Patient ID: " + patientId);
+
         if (string.IsNullOrWhiteSpace(patientId))
         {
             throw new InvalidOperationException(
@@ -67,7 +70,6 @@ public class AdtA01Handler : IHl7MessageHandler
             adt.PID.GetPhoneNumberHome(0)
                 .TelephoneNumber.Value;
 
-        // Validate required patient information.
         if (string.IsNullOrWhiteSpace(givenName) ||
             string.IsNullOrWhiteSpace(familyName))
         {
@@ -99,18 +101,28 @@ public class AdtA01Handler : IHl7MessageHandler
         }
 
         // ==========================================
-        // 3. Check whether patient already exists
+        // 3. Find or create patient
         // ==========================================
 
-        var existingPatient =
-            await _context.Patients.AnyAsync(
+        var patient =
+            await _context.Patients.FirstOrDefaultAsync(
                 p => p.SourcePatientId == patientId,
                 cancellationToken);
 
-        if (existingPatient)
+        if (patient is null)
         {
-            throw new InvalidOperationException(
-                "Patient already exists.");
+            patient = new Patient
+            {
+                SourcePatientId = patientId,
+                FirstName = givenName,
+                LastName = familyName,
+                DateOfBirth = dob,
+                Gender = gender,
+                Address = address,
+                PhoneNumber = phoneNumber
+            };
+
+            _context.Patients.Add(patient);
         }
 
         // ==========================================
@@ -145,6 +157,12 @@ public class AdtA01Handler : IHl7MessageHandler
         var visitNumber =
             adt.PV1.VisitNumber.IDNumber.Value;
 
+        if (string.IsNullOrWhiteSpace(visitNumber))
+        {
+            throw new InvalidOperationException(
+                "Visit number is required.");
+        }
+
         // ==========================================
         // 5. Find doctor using PV1-7
         // ==========================================
@@ -169,21 +187,19 @@ public class AdtA01Handler : IHl7MessageHandler
         }
 
         // ==========================================
-        // 6. Create patient
+        // 6. Check duplicate visit
         // ==========================================
 
-        var patient = new Patient
-        {
-            SourcePatientId = patientId,
-            FirstName = givenName,
-            LastName = familyName,
-            DateOfBirth = dob,
-            Gender = gender,
-            Address = address,
-            PhoneNumber = phoneNumber
-        };
+        var existingVisit =
+            await _context.PatientVisits.AnyAsync(
+                v => v.VisitNumber == visitNumber,
+                cancellationToken);
 
-        _context.Patients.Add(patient);
+        if (existingVisit)
+        {
+            throw new InvalidOperationException(
+                "This visit is already registered.");
+        }
 
         // ==========================================
         // 7. Create patient visit

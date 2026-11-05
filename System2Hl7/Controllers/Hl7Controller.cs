@@ -38,7 +38,7 @@ public class Hl7Controller : ControllerBase
     {
         using var reader = new StreamReader(Request.Body);
 
-        var hl7Message = await reader.ReadToEndAsync(cancellationToken);
+        var hl7Message = await reader.ReadToEndAsync();
 
         if (string.IsNullOrWhiteSpace(hl7Message))
         {
