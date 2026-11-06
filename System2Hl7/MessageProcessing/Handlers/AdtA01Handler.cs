@@ -33,7 +33,7 @@ public class AdtA01Handler : IHl7MessageHandler
         }
 
         // ==========================================
-        // 2. Extract patient information (PID)
+        // 2. Extract patient ID (PID)
         // ==========================================
 
         var patientId =
@@ -48,60 +48,8 @@ public class AdtA01Handler : IHl7MessageHandler
                 "Patient ID is required.");
         }
 
-        var givenName =
-            adt.PID.GetPatientName(0)
-                .GivenName.Value;
-
-        var familyName =
-            adt.PID.GetPatientName(0)
-                .FamilyName.Surname.Value;
-
-        var dateOfBirthValue =
-            adt.PID.DateTimeOfBirth.Time.Value;
-
-        var gender =
-            adt.PID.AdministrativeSex.Value;
-
-        var address =
-            adt.PID.GetPatientAddress(0)
-                .StreetAddress.StreetOrMailingAddress.Value;
-
-        var phoneNumber =
-            adt.PID.GetPhoneNumberHome(0)
-                .TelephoneNumber.Value;
-
-        if (string.IsNullOrWhiteSpace(givenName) ||
-            string.IsNullOrWhiteSpace(familyName))
-        {
-            throw new InvalidOperationException(
-                "Patient first name and last name are required.");
-        }
-
-        // DOB is optional in our database.
-        DateOnly? dob = null;
-
-        if (!string.IsNullOrWhiteSpace(dateOfBirthValue))
-        {
-            var datePart = dateOfBirthValue.Length >= 8
-                ? dateOfBirthValue[..8]
-                : dateOfBirthValue;
-
-            if (!DateOnly.TryParseExact(
-                datePart,
-                "yyyyMMdd",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out var parsedDob))
-            {
-                throw new InvalidOperationException(
-                    "Invalid date of birth.");
-            }
-
-            dob = parsedDob;
-        }
-
         // ==========================================
-        // 3. Find or create patient
+        // 3. Find existing patient
         // ==========================================
 
         var patient =
@@ -111,22 +59,12 @@ public class AdtA01Handler : IHl7MessageHandler
 
         if (patient is null)
         {
-            patient = new Patient
-            {
-                SourcePatientId = patientId,
-                FirstName = givenName,
-                LastName = familyName,
-                DateOfBirth = dob,
-                Gender = gender,
-                Address = address,
-                PhoneNumber = phoneNumber
-            };
-
-            _context.Patients.Add(patient);
+            throw new InvalidOperationException(
+                $"Patient with ID {patientId} was not found. Register the patient first.");
         }
 
         // ==========================================
-        // 4. Extract visit information (PV1)
+        // 4. Extract admission information (PV1)
         // ==========================================
 
         var patientClassCode =
@@ -143,6 +81,7 @@ public class AdtA01Handler : IHl7MessageHandler
                 $"Unsupported patient class: {patientClassCode}")
         };
 
+        // PV1-3: Assigned Patient Location
         var location = adt.PV1.AssignedPatientLocation;
 
         var assignedLocation = string.Join("^",
@@ -150,10 +89,10 @@ public class AdtA01Handler : IHl7MessageHandler
             {
                 location.PointOfCare.Value,
                 location.Room.Value,
-                location.Bed.Value,
-                location.Facility.NamespaceID.Value
+                location.Bed.Value
             }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
+        // PV1-19: Visit Number
         var visitNumber =
             adt.PV1.VisitNumber.IDNumber.Value;
 
@@ -161,6 +100,21 @@ public class AdtA01Handler : IHl7MessageHandler
         {
             throw new InvalidOperationException(
                 "Visit number is required.");
+        }
+
+        // PV1-44: Admit Date/Time
+        var admissionDateValue =
+            adt.PV1.AdmitDateTime.Time.Value;
+
+        if (!DateTime.TryParseExact(
+            admissionDateValue,
+            "yyyyMMddHHmmss",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var admissionDate))
+        {
+            throw new InvalidOperationException(
+                "Invalid admission date.");
         }
 
         // ==========================================
@@ -212,7 +166,7 @@ public class AdtA01Handler : IHl7MessageHandler
             PatientClass = patientClass,
             AssignedLocation = assignedLocation,
             VisitNumber = visitNumber,
-            VisitDate = DateTime.UtcNow,
+            VisitDate = admissionDate,
             Status = VisitStatus.Admitted
         };
 
