@@ -70,8 +70,8 @@ namespace System2Hl7.Migrations
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int?>("Relationship")
-                        .HasColumnType("int");
+                    b.Property<string>("Relationship")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("SetId")
                         .HasColumnType("int");
@@ -123,6 +123,35 @@ namespace System2Hl7.Migrations
                     b.ToTable("Patients");
                 });
 
+            modelBuilder.Entity("System2Hl7.Model.PatientTransfer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("NewLocation")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PatientVisitId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PreviousLocation")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("TransferDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientVisitId");
+
+                    b.ToTable("PatientTransfers");
+                });
+
             modelBuilder.Entity("System2Hl7.Model.PatientVisit", b =>
                 {
                     b.Property<int>("PatientVisitId")
@@ -140,14 +169,16 @@ namespace System2Hl7.Migrations
                     b.Property<int?>("DoctorId")
                         .HasColumnType("int");
 
-                    b.Property<int>("PatientClass")
-                        .HasColumnType("int");
+                    b.Property<string>("PatientClass")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("PatientId")
                         .HasColumnType("int");
 
-                    b.Property<int>("Status")
-                        .HasColumnType("int");
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("VisitDate")
                         .HasColumnType("datetime2");
@@ -243,6 +274,17 @@ namespace System2Hl7.Migrations
                     b.Navigation("Patient");
                 });
 
+            modelBuilder.Entity("System2Hl7.Model.PatientTransfer", b =>
+                {
+                    b.HasOne("System2Hl7.Model.PatientVisit", "PatientVisit")
+                        .WithMany("Transfers")
+                        .HasForeignKey("PatientVisitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PatientVisit");
+                });
+
             modelBuilder.Entity("System2Hl7.Model.PatientVisit", b =>
                 {
                     b.HasOne("System2Hl7.Model.Doctor", "Doctor")
@@ -263,6 +305,11 @@ namespace System2Hl7.Migrations
             modelBuilder.Entity("System2Hl7.Model.Patient", b =>
                 {
                     b.Navigation("Visits");
+                });
+
+            modelBuilder.Entity("System2Hl7.Model.PatientVisit", b =>
+                {
+                    b.Navigation("Transfers");
                 });
 #pragma warning restore 612, 618
         }

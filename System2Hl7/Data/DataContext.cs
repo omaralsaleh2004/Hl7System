@@ -19,6 +19,8 @@ namespace System2Hl7.Data
         public DbSet<Doctor> Doctors { get; set; }
         public DbSet<PateintContact> PatinetContacts { get; set; }
 
+        public DbSet<PatientTransfer> PatientTransfers { get; set; }
+
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -27,6 +29,24 @@ namespace System2Hl7.Data
             modelBuilder.Entity<RequestMessage>()
                 .Property(r => r.Status)
                 .HasConversion<string>();
+
+            modelBuilder.Entity<PatientVisit>()
+           .Property(v => v.PatientClass)
+           .HasConversion<string>();
+
+            modelBuilder.Entity<PatientVisit>()
+                .Property(v => v.Status)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<PateintContact>()
+                .Property(c => c.Relationship)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<PatientTransfer>()
+             .HasOne(t => t.PatientVisit)
+            .WithMany(v => v.Transfers)
+            .HasForeignKey(t => t.PatientVisitId)
+            .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

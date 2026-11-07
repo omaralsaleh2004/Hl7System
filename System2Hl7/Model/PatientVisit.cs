@@ -25,5 +25,8 @@ namespace System2Hl7.Model
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+        public ICollection<PatientTransfer> Transfers { get; set; }
+      = new List<PatientTransfer>();
+
     }
 }
