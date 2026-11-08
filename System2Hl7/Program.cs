@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using System2Hl7.Communication;
 using System2Hl7.Data;
+using System2Hl7.Handlers.ADT;
 using System2Hl7.MessageProcessing;
 using System2Hl7.MessageProcessing.Handlers;
 using System2Hl7.MessageProcessing.Interfaces;
@@ -25,6 +26,8 @@ builder.Services.AddScoped<IHl7MessageHandler, AdtA04Handler>();
 builder.Services.AddScoped<IHl7MessageHandler, AdtA02Handler>();
 
 builder.Services.AddScoped<IHl7MessageHandler, AdtA03Handler>();
+
+builder.Services.AddScoped<IHl7MessageHandler, AdtA08Handler>();
 // Router and ACK factory
 builder.Services.AddScoped<Hl7MessageRouter>();
 builder.Services.AddScoped<Hl7AckFactory>();

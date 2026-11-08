@@ -20,6 +20,10 @@ public class Hl7MessageRouter
         IMessage message,
         CancellationToken cancellationToken)
     {
+        foreach (var key in _handlers.Keys)
+        {
+            Console.WriteLine($"Registered Handler: [{key}]");
+        }
         var msh = (MSH)message.GetStructure("MSH");
 
         var messageType =
