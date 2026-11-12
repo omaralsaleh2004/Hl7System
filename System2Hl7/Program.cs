@@ -39,6 +39,8 @@ builder.Services.AddScoped<IHl7MessageHandler, AdtA11Handler>();
 
 builder.Services.AddScoped<IHl7MessageHandler, AdtA12Handler>();
 
+builder.Services.AddScoped<IHl7MessageHandler, AdtA13Handler>();
+
 
 // Router and ACK factory
 builder.Services.AddScoped<Hl7MessageRouter>();
