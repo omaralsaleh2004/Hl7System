@@ -5,6 +5,8 @@ using System2Hl7.Handlers.ADT;
 using System2Hl7.MessageProcessing;
 using System2Hl7.MessageProcessing.Handlers;
 using System2Hl7.MessageProcessing.Interfaces;
+using System2Hl7.Messaging;
+using System2Hl7.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,6 +47,11 @@ builder.Services.AddScoped<IHl7MessageHandler, AdtA13Handler>();
 // Router and ACK factory
 builder.Services.AddScoped<Hl7MessageRouter>();
 builder.Services.AddScoped<Hl7AckFactory>();
+
+
+builder.Services.AddSingleton<RabbitMqConnection>();
+builder.Services.AddScoped<Hl7MessageProcessor>();
+builder.Services.AddHostedService<Hl7RabbitMqConsumer>();
 
 builder.Services.AddHttpClient();
 
