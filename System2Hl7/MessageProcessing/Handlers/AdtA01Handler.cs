@@ -40,13 +40,13 @@ public class AdtA01Handler : IHl7MessageHandler
             adt.PID.GetPatientIdentifierList(0)
                 .IDNumber.Value;
 
-        Console.WriteLine("Extracted Patient ID: " + patientId);
-
         if (string.IsNullOrWhiteSpace(patientId))
         {
             throw new InvalidOperationException(
                 "Patient ID is required.");
         }
+
+        Console.WriteLine("Extracted Patient ID: " + patientId);
 
         // ==========================================
         // 3. Find existing patient
@@ -60,28 +60,26 @@ public class AdtA01Handler : IHl7MessageHandler
         if (patient is null)
         {
             throw new InvalidOperationException(
-                $"Patient with ID {patientId} was not found. Register the patient first.");
+                $"Patient {patientId} was not found. Register the patient first.");
         }
 
         // ==========================================
-        // 4. Extract admission information (PV1)
+        // 4. Validate patient class
         // ==========================================
 
         var patientClassCode =
             adt.PV1.PatientClass.Value;
 
-        var patientClass = patientClassCode switch
+        if (patientClassCode != "I")
         {
-            "I" => PatientClass.InPatient,
-            "O" => PatientClass.OutPatient,
-            "E" => PatientClass.Emergency,
-            "P" => PatientClass.Preadmit,
+            throw new InvalidOperationException(
+                "ADT^A01 requires an inpatient patient class (I).");
+        }
 
-            _ => throw new InvalidOperationException(
-                $"Unsupported patient class: {patientClassCode}")
-        };
+        // ==========================================
+        // 5. Extract assigned location (PV1-3)
+        // ==========================================
 
-        // PV1-3: Assigned Patient Location
         var location = adt.PV1.AssignedPatientLocation;
 
         var assignedLocation = string.Join("^",
@@ -92,7 +90,16 @@ public class AdtA01Handler : IHl7MessageHandler
                 location.Bed.Value
             }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
-        // PV1-19: Visit Number
+        if (string.IsNullOrWhiteSpace(assignedLocation))
+        {
+            throw new InvalidOperationException(
+                "Assigned patient location is required.");
+        }
+
+        // ==========================================
+        // 6. Extract visit number (PV1-19)
+        // ==========================================
+
         var visitNumber =
             adt.PV1.VisitNumber.IDNumber.Value;
 
@@ -102,13 +109,49 @@ public class AdtA01Handler : IHl7MessageHandler
                 "Visit number is required.");
         }
 
-        // PV1-44: Admit Date/Time
+        // ==========================================
+        // 7. Find existing visit for this patient
+        // ==========================================
+
+        var existingVisit =
+            await _context.PatientVisits.FirstOrDefaultAsync(
+                v => v.VisitNumber == visitNumber &&
+                     v.Patient.SourcePatientId == patientId,
+                cancellationToken);
+
+        if (existingVisit is null)
+        {
+            throw new InvalidOperationException(
+                $"Visit {visitNumber} was not found for patient {patientId}. Register the visit first.");
+        }
+
+        // ==========================================
+        // 8. Prevent duplicate admission
+        // ==========================================
+
+        if (existingVisit.Status == VisitStatus.Admitted)
+        {
+            throw new InvalidOperationException(
+                $"Visit {visitNumber} is already admitted.");
+        }
+
+        // ==========================================
+        // 9. Extract admission date (PV1-44)
+        // ==========================================
+
         var admissionDateValue =
             adt.PV1.AdmitDateTime.Time.Value;
 
+        string[] dateFormats =
+        {
+            "yyyyMMddHHmmss",
+            "yyyyMMddHHmm",
+            "yyyyMMdd"
+        };
+
         if (!DateTime.TryParseExact(
             admissionDateValue,
-            "yyyyMMddHHmmss",
+            dateFormats,
             CultureInfo.InvariantCulture,
             DateTimeStyles.None,
             out var admissionDate))
@@ -118,7 +161,7 @@ public class AdtA01Handler : IHl7MessageHandler
         }
 
         // ==========================================
-        // 5. Find doctor using PV1-7
+        // 10. Find attending doctor (PV1-7)
         // ==========================================
 
         var doctorExternalId =
@@ -141,41 +184,26 @@ public class AdtA01Handler : IHl7MessageHandler
         }
 
         // ==========================================
-        // 6. Check duplicate visit
+        // 11. Update existing visit
         // ==========================================
 
-        var existingVisit =
-            await _context.PatientVisits.AnyAsync(
-                v => v.VisitNumber == visitNumber,
-                cancellationToken);
+        existingVisit.PatientClass = PatientClass.InPatient;
+        existingVisit.Status = VisitStatus.Admitted;
+        existingVisit.AssignedLocation = assignedLocation;
+        existingVisit.VisitDate = admissionDate;
 
-        if (existingVisit)
+        if (doctor != null)
         {
-            throw new InvalidOperationException(
-                "This visit is already registered.");
+            existingVisit.Doctor = doctor;
         }
 
         // ==========================================
-        // 7. Create patient visit
-        // ==========================================
-
-        var visit = new PatientVisit
-        {
-            Patient = patient,
-            Doctor = doctor,
-            PatientClass = patientClass,
-            AssignedLocation = assignedLocation,
-            VisitNumber = visitNumber,
-            VisitDate = admissionDate,
-            Status = VisitStatus.Admitted
-        };
-
-        _context.PatientVisits.Add(visit);
-
-        // ==========================================
-        // 8. Save everything
+        // 12. Save changes
         // ==========================================
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        Console.WriteLine(
+            $"Visit {visitNumber} successfully updated to InPatient/Admitted.");
     }
 }
