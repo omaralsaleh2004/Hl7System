@@ -52,6 +52,7 @@ builder.Services.AddScoped<Hl7AckFactory>();
 builder.Services.AddSingleton<RabbitMqConnection>();
 builder.Services.AddScoped<Hl7MessageProcessor>();
 builder.Services.AddHostedService<Hl7RabbitMqConsumer>();
+builder.Services.AddSingleton<IntegrationConfirmationPublisher>();
 
 builder.Services.AddHttpClient();
 

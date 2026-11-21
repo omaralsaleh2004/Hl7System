@@ -6,6 +6,7 @@ using NHapi.Base.Parser;
 using NHapi.Model.V251.Segment;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using System2Hl7.Dto;
 using System2Hl7.Services;
 
 namespace System2Hl7.Messaging;
@@ -14,13 +15,16 @@ public class Hl7RabbitMqConsumer : BackgroundService
 {
     private readonly RabbitMqConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IntegrationConfirmationPublisher _confirmationPublisher;
 
     public Hl7RabbitMqConsumer(
         RabbitMqConnection connection,
-        IServiceScopeFactory scopeFactory)
+        IServiceScopeFactory scopeFactory,
+        IntegrationConfirmationPublisher confirmationPublisher)
     {
         _connection = connection;
         _scopeFactory = scopeFactory;
+        _confirmationPublisher = confirmationPublisher;
     }
 
     protected override async Task ExecuteAsync(
@@ -35,18 +39,21 @@ public class Hl7RabbitMqConsumer : BackgroundService
             durable: true,
             exclusive: false,
             autoDelete: false,
-            arguments: null);
+            arguments: null,
+            cancellationToken: stoppingToken);
 
         await channel.BasicQosAsync(
             prefetchSize: 0,
             prefetchCount: 1,
-            global: false);
+            global: false,
+            cancellationToken: stoppingToken);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
 
         consumer.ReceivedAsync += async (_, eventArgs) =>
         {
-            var message = Encoding.UTF8.GetString(eventArgs.Body.ToArray());
+            var message = Encoding.UTF8.GetString(
+                eventArgs.Body.ToArray());
 
             try
             {
@@ -58,17 +65,53 @@ public class Hl7RabbitMqConsumer : BackgroundService
                 var processor = scope.ServiceProvider
                     .GetRequiredService<Hl7MessageProcessor>();
 
+                // 1. Process the HL7 message.
                 var ack = await processor.ProcessAsync(
                     message,
                     stoppingToken);
 
+                // 2. Extract the ACK information.
                 var parser = new PipeParser();
                 var parsedAck = parser.Parse(ack);
 
                 var msa = (MSA)parsedAck.GetStructure("MSA");
-                var ackCode = msa.AcknowledgmentCode.Value;
 
-                if (ackCode == "AA" || ackCode == "AR")
+                var ackCode = msa.AcknowledgmentCode.Value;
+                var messageId = msa.MessageControlID.Value ?? "UNKNOWN";
+
+                // 3. Extract the original message type.
+                var originalParser = new PipeParser();
+                var originalMessage = originalParser.Parse(message);
+
+                var originalMsh = (MSH)originalMessage.GetStructure("MSH");
+
+                var messageType =
+                    $"{originalMsh.MessageType.MessageCode.Value}^" +
+                    $"{originalMsh.MessageType.TriggerEvent.Value}";
+
+                // 4. Publish confirmation to Middleware.
+                var confirmation = new IntegrationConfirmationDto
+                {
+                    MessageId = messageId,
+                    MessageType = messageType,
+                    AckCode = ackCode,
+                    ErrorMessage = ackCode == "AA"
+                        ? null
+                        : msa.TextMessage.Value,
+                    ProcessedAt = DateTime.UtcNow
+                };
+
+                await _confirmationPublisher.PublishAsync(
+                    confirmation,
+                    stoppingToken);
+
+                Console.WriteLine(
+                    $"Confirmation published: {messageId} - {ackCode}");
+
+                // 5. Acknowledge the original RabbitMQ message.
+                if (ackCode == "AA" ||
+                    ackCode == "AR" ||
+                    ackCode == "AE")
                 {
                     await channel.BasicAckAsync(
                         eventArgs.DeliveryTag,
@@ -76,24 +119,21 @@ public class Hl7RabbitMqConsumer : BackgroundService
                         cancellationToken: stoppingToken);
 
                     Console.WriteLine(
-                        ackCode == "AA"
-                            ? "Message processed successfully."
-                            : "Message rejected. No retry.");
+                        $"Message handled with ACK code: {ackCode}");
                 }
-                else if (ackCode == "AE")
+                else
                 {
-                    Console.WriteLine("Processing error. Retry handling is needed.");
-
-                    // Temporary: stop the infinite loop.
-                    await channel.BasicAckAsync(
+                    await channel.BasicNackAsync(
                         eventArgs.DeliveryTag,
                         multiple: false,
+                        requeue: true,
                         cancellationToken: stoppingToken);
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine("RabbitMQ processing error: " + ex);
+                Console.WriteLine(
+                    "RabbitMQ processing error: " + ex);
 
                 await channel.BasicNackAsync(
                     eventArgs.DeliveryTag,
@@ -111,6 +151,8 @@ public class Hl7RabbitMqConsumer : BackgroundService
 
         Console.WriteLine("System2 is listening to hl7-queue...");
 
-        await Task.Delay(Timeout.Infinite, stoppingToken);
+        await Task.Delay(
+            Timeout.Infinite,
+            stoppingToken);
     }
 }
