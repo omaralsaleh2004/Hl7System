@@ -43,6 +43,10 @@ builder.Services.AddScoped<IHl7MessageHandler, AdtA12Handler>();
 
 builder.Services.AddScoped<IHl7MessageHandler, AdtA13Handler>();
 
+builder.Services.AddScoped<
+    IHl7MessageHandler,
+    OrmO01Handler>();
+
 
 // Router and ACK factory
 builder.Services.AddScoped<Hl7MessageRouter>();
@@ -51,7 +55,8 @@ builder.Services.AddScoped<Hl7AckFactory>();
 
 builder.Services.AddSingleton<RabbitMqConnection>();
 builder.Services.AddScoped<Hl7MessageProcessor>();
-builder.Services.AddHostedService<Hl7RabbitMqConsumer>();
+builder.Services.AddHostedService<AdtHl7Consumer>();
+builder.Services.AddHostedService<OrmHl7Consumer>();
 builder.Services.AddSingleton<IntegrationConfirmationPublisher>();
 
 builder.Services.AddHttpClient();

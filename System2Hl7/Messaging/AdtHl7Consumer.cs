@@ -11,13 +11,13 @@ using System2Hl7.Services;
 
 namespace System2Hl7.Messaging;
 
-public class Hl7RabbitMqConsumer : BackgroundService
+public class AdtHl7Consumer : BackgroundService
 {
     private readonly RabbitMqConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IntegrationConfirmationPublisher _confirmationPublisher;
 
-    public Hl7RabbitMqConsumer(
+    public AdtHl7Consumer(
         RabbitMqConnection connection,
         IServiceScopeFactory scopeFactory,
         IntegrationConfirmationPublisher confirmationPublisher)
@@ -35,7 +35,7 @@ public class Hl7RabbitMqConsumer : BackgroundService
         await using var channel = await connection.CreateChannelAsync();
 
         await channel.QueueDeclareAsync(
-            queue: "hl7-queue",
+            queue: "system2-adt-hl7",
             durable: true,
             exclusive: false,
             autoDelete: false,
@@ -144,12 +144,12 @@ public class Hl7RabbitMqConsumer : BackgroundService
         };
 
         await channel.BasicConsumeAsync(
-            queue: "hl7-queue",
+            queue: "system2-adt-hl7",
             autoAck: false,
             consumer: consumer,
             cancellationToken: stoppingToken);
 
-        Console.WriteLine("System2 is listening to hl7-queue...");
+        Console.WriteLine("System2 is listening to system2-adt-hl7...");
 
         await Task.Delay(
             Timeout.Infinite,

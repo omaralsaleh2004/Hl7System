@@ -28,5 +28,8 @@ namespace System2Hl7.Model
         public ICollection<PatientTransfer> Transfers { get; set; }
       = new List<PatientTransfer>();
 
+        public ICollection<Order> Orders { get; set; }
+ = new List<Order>();
+
     }
 }
